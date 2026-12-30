@@ -43,7 +43,7 @@ window.TOUR_DATA = {
     tour: [
       "o-road", "o-plaza", "o-entrance", "o-entrance-night",
       "g-reception", "g-waiting", "g-auditorium", "g-stage", "g-garden", "g-office-corridor", "g-principal", "g-lab-area", "g-lab-1", "g-lab-2", "g-lab-3", "g-iqbal-wall",
-      "1f-gallery", "1f-library", "1f-study-room", "1f-conference", "1f-lab-area", "1f-lab-1", "1f-lab-2", "1f-lab-3"
+      "1f-gallery", "1f-library", "1f-podcast-room", "1f-conference", "1f-lab-area", "1f-lab-1", "1f-lab-2", "1f-lab-3"
     ],
     idleSeconds: 90                // back to the home screen after this many seconds without a touch
   },
@@ -531,16 +531,16 @@ window.TOUR_DATA = {
           thumb: "thumbs/1f-library.jpg",
           start: { yaw: 6, pitch: -4, hfov: 105 },
           hotspots: [
-            { type: "link", to: "1f-study-room", yaw: -93, pitch: -4, mount: "wall", label: "Study Room", targetYaw: -10 },
+            { type: "link", to: "1f-podcast-room", yaw: -93, pitch: -4, mount: "wall", label: "Podcast Room", targetYaw: -10 },
             { type: "link", to: "1f-library-door", yaw: 93, pitch: -4, mount: "wall", label: "Corridor", targetYaw: 0 },
             { type: "info", yaw: 0, pitch: 12, title: "Library", text: "Lit wooden shelves on every wall and a table to sit and read." }
           ]
         },
         {
-          id: "1f-study-room",
-          title: "Study Room",
-          image: "photos/1f-study-room.js",
-          thumb: "thumbs/1f-study-room.jpg",
+          id: "1f-podcast-room",
+          title: "Podcast Room",
+          image: "photos/1f-podcast-room.js",
+          thumb: "thumbs/1f-podcast-room.jpg",
           start: { yaw: 0, pitch: -4, hfov: 105 },
           hotspots: [
             { type: "link", to: "1f-library", yaw: 137, pitch: -2, mount: "wall", label: "Library", targetYaw: 40 }

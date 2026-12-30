@@ -43,7 +43,7 @@ window.TOUR_DATA = {
     tour: [
       "o-road", "o-plaza", "o-entrance", "o-entrance-night",
       "g-reception", "g-waiting", "g-auditorium", "g-stage", "g-garden", "g-office-corridor", "g-principal", "g-lab-area", "g-lab-1", "g-lab-2", "g-lab-3", "g-iqbal-wall",
-      "1f-gallery", "1f-library", "1f-study-room", "1f-conference", "1f-lab-area", "1f-lab-1", "1f-lab-2", "1f-lab-3"
+      "1f-gallery", "1f-library", "1f-podcast-room", "1f-conference", "1f-lab-area", "1f-lab-1", "1f-lab-2", "1f-lab-3"
     ],
     idleSeconds: 90                // back to the home screen after this many seconds without a touch
   },
@@ -531,16 +531,16 @@ window.TOUR_DATA = {
           thumb: "thumbs/1f-library.jpg?v=cfb96baa",
           start: { yaw: 6, pitch: -4, hfov: 105 },
           hotspots: [
-            { type: "link", to: "1f-study-room", yaw: -93, pitch: -4, mount: "wall", label: "Study Room", targetYaw: -10 },
+            { type: "link", to: "1f-podcast-room", yaw: -93, pitch: -4, mount: "wall", label: "Podcast Room", targetYaw: -10 },
             { type: "link", to: "1f-library-door", yaw: 93, pitch: -4, mount: "wall", label: "Corridor", targetYaw: 0 },
             { type: "info", yaw: 0, pitch: 12, title: "Library", text: "Lit wooden shelves on every wall and a table to sit and read." }
           ]
         },
         {
-          id: "1f-study-room",
-          title: "Study Room",
-          image: "photos/1f-study-room.jpg?v=d928c4e6",
-          thumb: "thumbs/1f-study-room.jpg?v=6aec2b2f",
+          id: "1f-podcast-room",
+          title: "Podcast Room",
+          image: "photos/1f-podcast-room.jpg?v=d928c4e6",
+          thumb: "thumbs/1f-podcast-room.jpg?v=6aec2b2f",
           start: { yaw: 0, pitch: -4, hfov: 105 },
           hotspots: [
             { type: "link", to: "1f-library", yaw: 137, pitch: -2, mount: "wall", label: "Library", targetYaw: 40 }
@@ -667,7 +667,7 @@ window.TOUR_DATA = {
   ]
 };
 
-window.TOUR_HD = {"cols":8,"rows":4,"w":1488,"h":992,"url":"hd/","v":"?v=d83056a8","places":["1f-conference","1f-conference-door","1f-corridor","1f-exit","1f-gallery","1f-lab-1","1f-lab-1-door","1f-lab-2","1f-lab-2-door","1f-lab-3","1f-lab-3-door","1f-lab-area","1f-library","1f-library-door","1f-meeting-room","1f-study-room","g-admin","g-auditorium","g-auditorium-doors","g-corridor","g-exit","g-garden","g-iqbal-wall","g-lab-1","g-lab-1-door","g-lab-2","g-lab-2-door","g-lab-3","g-lab-3-door","g-lab-area","g-office-corridor","g-offices","g-principal","g-reception","g-staff","g-stage","g-stairs","g-stairs-top","g-waiting","o-entrance","o-entrance-night","o-front-gate","o-gate-2","o-main-door","o-plaza","o-plaza-night","o-road","o-road-night"]};
+window.TOUR_HD = {"cols":8,"rows":4,"w":1488,"h":992,"url":"hd/","v":"?v=d83056a8","places":["1f-conference","1f-conference-door","1f-corridor","1f-exit","1f-gallery","1f-lab-1","1f-lab-1-door","1f-lab-2","1f-lab-2-door","1f-lab-3","1f-lab-3-door","1f-lab-area","1f-library","1f-library-door","1f-meeting-room","1f-podcast-room","g-admin","g-auditorium","g-auditorium-doors","g-corridor","g-exit","g-garden","g-iqbal-wall","g-lab-1","g-lab-1-door","g-lab-2","g-lab-2-door","g-lab-3","g-lab-3-door","g-lab-area","g-office-corridor","g-offices","g-principal","g-reception","g-staff","g-stage","g-stairs","g-stairs-top","g-waiting","o-entrance","o-entrance-night","o-front-gate","o-gate-2","o-main-door","o-plaza","o-plaza-night","o-road","o-road-night"]};
 if (window.TOUR_LITE) {
   Object.assign(window.TOUR_HD, { cols: 4, rows: 2, url: 'phone/hd/', ext: '.webp' });
   TOUR_DATA.parks.forEach(function (p) { p.scenes.forEach(function (s) { s.image = 'phone/' + s.image; if (s.thumb) s.thumb = 'phone/' + s.thumb; }); });

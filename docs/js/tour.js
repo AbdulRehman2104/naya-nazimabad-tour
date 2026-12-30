@@ -99,13 +99,14 @@
     sun: 'M12 16.2a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4zM12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6',
     book: 'M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.7 2-1.5 5-2 8.5-1.7V4.8C17 4.5 14 5 12 6.5zM12 6.5v13.4',
     road: 'M7.5 4L3.5 20M16.5 4l4 16M12 4v3M12 10.5v3M12 17v3',
+    mic: 'M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3M8.5 20.5h7',
     exit: 'M10.5 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20h5M9.5 12H20.5M16 7.5l4.5 4.5-4.5 4.5',
     idea: 'M9 18h6M10 21h4M8.5 14.8a6 6 0 1 1 7 0c-.6.5-.9 1.1-.9 1.9v1.3H9.4v-1.3c0-.8-.3-1.4-.9-1.9z',
     info: 'M12 11v6.5M12 6.8v.1'
   };
   // The first words that fit the label choose the sign; icon: "..." on the arrow in tour-data.js wins.
   var MEANS = [
-    [/(lab \d|library|auditorium|conference room) entrance/i, 'door'], [/library|study/i, 'book'], [/conference/i, 'meeting'], [/waiting/i, 'sofa'], [/exit|washroom/i, 'exit'], [/\blab(s| \d)?$/i, 'computer'], [/admin|principal|staff/i, 'office'],
+    [/(lab \d|library|auditorium|conference room) entrance/i, 'door'], [/library|study/i, 'book'], [/podcast/i, 'mic'], [/conference/i, 'meeting'], [/waiting/i, 'sofa'], [/exit|washroom/i, 'exit'], [/\blab(s| \d)?$/i, 'computer'], [/admin|principal|staff/i, 'office'],
     [/sofa|lounge|seating|blue corner/i, 'sofa'], [/stairs/i, 'stairs'], [/\blift\b/i, 'lift'], [/smvt labs|corridor|main hall/i, 'forward'],
     [/reception/i, 'reception'], [/gate|entrance|ramp/i, 'gate'], [/mobile/i, 'phone'], [/bike/i, 'bike'], [/\bac\b|refriger/i, 'cooling'],
     [/electrician & plumber/i, 'tools'], [/electric/i, 'bolt'], [/plumb/i, 'water'], [/computer|work booth/i, 'computer'], [/office/i, 'office'],

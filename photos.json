@@ -37,7 +37,7 @@
   "1f-corridor":       ["1RST FLOOR/CORIDOOR/IMG_20181003_063910_00_005.jpg", 0, 0, 95],
   "1f-library-door":   ["1RST FLOOR/CORIDOOR/IMG_20181003_063933_00_006.jpg", -60, 0, 95],
   "1f-library":        ["1RST FLOOR/LIBRARY/IMG_20181003_064048_00_007.jpg", 10, -4, 95],
-  "1f-study-room":     ["1RST FLOOR/LIBRARY/IMG_20181003_064112_00_008.jpg", 0, -4, 95],
+  "1f-podcast-room":   ["1RST FLOOR/LIBRARY/IMG_20181003_064112_00_008.jpg", 0, -4, 95],
   "1f-conference-door":["1RST FLOOR/CONFRENCE ROOM/IMG_20181003_064146_00_009.jpg", -60, 0, 95],
   "1f-conference":     ["1RST FLOOR/CONFRENCE ROOM/IMG_20181003_064249_00_010.jpg", 40, -8, 95],
   "1f-lab-area":       ["1RST FLOOR/1RST FLOOR LAB 1/IMG_20181003_064353_00_011.jpg", -70, 0, 95],
