@@ -15,6 +15,7 @@ for (const s of all) {
   for (const h of s.hotspots) {
     if (h.type === 'link' && !ids.has(h.to)) bad.push(`${s.id}: arrow to "${h.to}", which does not exist`);
     if (h.type === 'link' && !(ids.get(h.to)?.hotspots || []).some(b => b.to === s.id) ) bad.push(`note  ${s.id} -> ${h.to}: no direct arrow back`);
+    if (h.then && !(ids.get(h.to)?.hotspots || []).some(b => b.to === h.then)) bad.push(`${s.id}: no arrow from ${h.to} on to "${h.then}"`);
     if (s.limit && (h.yaw < s.limit[0] || h.yaw > s.limit[1])) bad.push(`${s.id}: "${h.label || h.title}" is outside the part that is shown`);
     if (Math.abs(h.pitch) > 60) bad.push(`${s.id}: "${h.label || h.title}" is too high or low`);
   }

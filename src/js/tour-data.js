@@ -18,6 +18,8 @@
  *                 Arrows lie flat on the floor. For a door add  mount: "wall".
  *                 The sign on it follows the label (Stairs, Library, Reception ...). To choose it yourself add
  *                 icon: "stairs" (or door, forward, gate, computer, sofa, book, moon, sun ... see SIGNS in tour.js).
+ *                 then: "<place id>"     optional: do not stop there, walk straight on to this next place
+ *                 stay: true             optional: the walk ends there; the picture stands still until the visitor moves it
  *  INFO POINT:    { type: "info", yaw: -40, pitch: 2, title: "...", text: "..." }
  *
  *  Photos:           photos.json says which camera photo belongs to which place. Run  python make-photos.py,
@@ -114,7 +116,7 @@ window.TOUR_DATA = {
           limit: [-116, 119],
           start: { yaw: 2, pitch: 12, hfov: 110 },
           hotspots: [
-            { type: "link", to: "o-main-door", yaw: -7, pitch: -9, icon: "door", label: "Main Door", targetYaw: 0 },
+            { type: "link", to: "o-main-door", then: "g-reception", yaw: -7, pitch: -9, icon: "reception", label: "Main Reception", targetYaw: 0 },
             { type: "link", to: "o-plaza", yaw: -96, pitch: -12, icon: "forward", label: "Plaza", targetYaw: -4 },
             { type: "info", yaw: 27, pitch: 6, title: "#SAYLANI IT", text: "The blue letters in front of the main entrance." }
           ]
@@ -129,7 +131,7 @@ window.TOUR_DATA = {
           limit: [-119, 124],
           start: { yaw: 0, pitch: 6, hfov: 100 },
           hotspots: [
-            { type: "link", to: "g-reception", yaw: -1, pitch: -8, mount: "wall", label: "Reception", targetYaw: -12 },
+            { type: "link", to: "g-reception", stay: true, yaw: -1, pitch: -8, mount: "wall", label: "Main Reception", targetYaw: -58 },
             { type: "link", to: "o-entrance", yaw: -100, pitch: -18, icon: "forward", label: "Main Entrance", targetYaw: 2 }
           ]
         },
@@ -179,7 +181,7 @@ window.TOUR_DATA = {
           outdoor: true,
           start: { yaw: 2, pitch: 10, hfov: 110 },
           hotspots: [
-            { type: "link", to: "g-garden", yaw: -5, pitch: -2, mount: "wall", icon: "reception", label: "Reception", targetYaw: 10 },
+            { type: "link", to: "g-reception", stay: true, yaw: -5, pitch: -2, mount: "wall", label: "Main Reception", targetYaw: -58 },
             { type: "link", to: "o-plaza-night", yaw: -150, pitch: -13, icon: "forward", label: "Plaza", targetYaw: -6 }
           ]
         }

@@ -523,7 +523,7 @@
     var info = app.sceneInfo(sceneId), spots = info.scene.hotspots || [];
     cards = spots.map(function (h, n) { return { h: h, n: n }; }).sort(function (a, b) { return (a.h.type === 'link') - (b.h.type === 'link') || a.n - b.n; });
     cards.forEach(function (c, i) {
-      var h = c.h, link = h.type === 'link', look = app.signFor(h, sceneId), to = link && app.sceneInfo(h.to);
+      var h = c.h, link = h.type === 'link', look = app.signFor(h, sceneId), to = link && app.sceneInfo(h.then || h.to);
       var b = c.b = el('button', 'k-card' + (link ? '' : ' k-card-info'));
       b.type = 'button';
       b.style.setProperty('--i', i);

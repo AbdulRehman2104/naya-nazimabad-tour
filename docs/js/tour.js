@@ -159,6 +159,7 @@
       };
       if (typeof h.targetYaw === 'number') hs.targetYaw = h.targetYaw;
       if (typeof h.targetPitch === 'number') hs.targetPitch = h.targetPitch;
+      hs.then = sceneIndex[h.then] ? h.then : null; hs.stay = !!h.stay;
       return hs;
     }
     return {
@@ -317,12 +318,16 @@
     if (sceneIndex[id]) updateUI(id);
     if (viewer.setPlanet) $('planetBtn').hidden = viewer.isLimited(id);      // no all-round view of a photo with a hidden part
   });
-  viewer.on('load', function () {
-    if (rotating) viewer.startAutoRotate(touring ? ROTATE_SPEED * 2.5 : ROTATE_SPEED); else viewer.stopAutoRotate();
+  var resting = false, onwardTimer = null;                   // resting: the walk ended here and the picture stands still
+  viewer.on('load', function (id, arrow) {                   // arrow: the one the visitor came by, if any
+    clearTimeout(onwardTimer);
+    resting = !!(arrow && arrow.stay && !touring);
+    setRotate(rotating);
+    if (arrow && arrow.then && !touring) onwardTimer = setTimeout(function () { if (currentId === id && !touring) go(arrow.then); }, 700);
   });
   viewer.on('error', function (msg) { if (editOn) toast(String(msg)); });
   viewer.on('viewchange', function (yaw) { updateCone(yaw); });
-  viewer.on('interact', function () { stopAutoTour(); hideHint(); });
+  viewer.on('interact', function () { clearTimeout(onwardTimer); stopAutoTour(); hideHint(); });
 
   window.addEventListener('hashchange', function () {
     var id = decodeURIComponent(location.hash.replace(/^#/, ''));
@@ -395,11 +400,12 @@
 
   function setRotate(on) {
     rotating = on;
+    on = on && !resting;
     $('rotateBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
     if (on) viewer.startAutoRotate(touring ? ROTATE_SPEED * 2.5 : ROTATE_SPEED); else viewer.stopAutoRotate();
   }
   $('rotateBtn').setAttribute('aria-pressed', rotating ? 'true' : 'false');
-  $('rotateBtn').addEventListener('click', function () { stopAutoTour(); setRotate(!rotating); });
+  $('rotateBtn').addEventListener('click', function () { var on = resting || !rotating; stopAutoTour(); resting = false; setRotate(on); });
 
   // Auto tour: visits the places listed in kiosk.tour (or every room of every park) on its own
   var allIds = [];
@@ -422,7 +428,8 @@
   }
   function startAutoTour() {
     if (touring) return;
-    touring = true;
+    touring = true; resting = false;
+    clearTimeout(onwardTimer);
     setTourButton();
     setRotate(true);
     tourListeners.forEach(function (fn) { fn(currentId, TOUR_STOP_MS); });

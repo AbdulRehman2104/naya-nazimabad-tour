@@ -857,7 +857,7 @@
         buildHotspots();
         dirty = true;
         preloadLinks(id);
-        fire('load', id);
+        fire('load', id, opts.via);
         if (queued) { var q = queued; queued = null; if (q !== id) setTimeout(function () { api.travelTo(q); }, 350); }
       }); });
     }
@@ -951,7 +951,8 @@
         currentId && (scenes[currentId].hotSpots || []).some(function (h) { if (h.sceneId === id) { hs = h; return true; } return false; });
       }
       fire('scenechange', id);
-      var go = function () { showScene(id, { pitch: hs && hs.targetPitch, yaw: hs && hs.targetYaw, hfov: hs && hs.targetHfov, walk: true }); };
+      if (hs && hs.then && scenes[hs.then]) getImage(hs.then);        // we walk straight on from there: fetch that photo already
+      var go = function () { showScene(id, { pitch: hs && hs.targetPitch, yaw: hs && hs.targetYaw, hfov: hs && hs.targetHfov, walk: true, via: hs }); };
       if (!walkFx || !hs || !currentId) { go(); return api; }
       busy = true;
       vel.yaw = vel.pitch = 0;
@@ -970,7 +971,7 @@
         var a = hs.yaw * DEG, far = hs.pitch < -3 ? 1 / Math.tan(-hs.pitch * DEG) : 2;
         var step = clamp(far * .55, .55, 1.25), turn = Math.abs(normYaw(hs.yaw - view.yaw));
         anim = {
-          from: { yaw: view.yaw, pitch: view.pitch, hfov: view.hfov, d: view.d, ox: 0, oz: 0 },
+          from: { yaw: view.yaw, pitch: view.pitch, hfov: view.hfov, d: view.d, ox: view.ox, oz: view.oz },
           to: { yaw: hs.yaw, pitch: clamp(hs.pitch * .3, -10, 8), hfov: clamp(view.hfov, fitHfov(80), fitHfov(100)), d: 0, ox: Math.sin(a) * step, oz: Math.cos(a) * step },
           start: clock, dur: 760 + turn * 4, easeStep: easeIn, lock: true,
           done: function () { busy = false; go(); }
