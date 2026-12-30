@@ -1,0 +1,15 @@
+# Camera originals and videos (very large, not needed for the tour)
+/1RST FLOOR/
+/AUDI PLUS WAITING AREA/
+/GROUND CORIDOR/
+/MAIN ENTRANCE/
+/MAIN RECEPTION/
+/*.jpg
+*.insv
+*.lrv
+
+# Built kiosk file: made with  node build.mjs  (over GitHub's 100 MB limit)
+/Naya-Nazimabad-Tour.html
+
+/.claude/
+*.exe
