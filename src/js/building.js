@@ -792,14 +792,14 @@
     do s = g.next(); while (!s.done);
     return s.value;
   }
-  function build(canvas, opt, may, done) {
+  function build(canvas, opt, may, done, slice) {              // slice: behind a loading screen, longer steps right after one another
     var g = steps(canvas, opt);
     (function go() {
       if (!may()) { setTimeout(go, 100); return; }
       var began = performance.now(), s;
-      try { do s = g.next(); while (!s.done && !s.value && performance.now() - began < 10); }      // a step that gives true is waiting for the graphics card
+      try { do s = g.next(); while (!s.done && !s.value && performance.now() - began < (slice || 10)); }      // a step that gives true is waiting for the graphics card
       catch (e) { s = { done: true, value: null }; }                                             // the graphics memory was taken away in the middle of it
-      if (s.done) done(s.value); else requestAnimationFrame(function () { setTimeout(go, 0); });
+      if (s.done) done(s.value); else if (slice) setTimeout(go, s.value ? 12 : 0); else requestAnimationFrame(function () { setTimeout(go, 0); });
     })();
   }
   // opt.lite: for phones. The same building with fewer leaves on the trees, fewer pixels, no contact shadows, and 30 pictures a second while it only sways.
@@ -950,14 +950,18 @@
 
     try {
       for (pi = 0; pi < P.length; pi++) {
-        for (var tries = 0; lite && later && tries < 300 && !gl.getProgramParameter(made[pi], later.COMPLETION_STATUS_KHR); tries++) yield true;
+        for (var tries = 0; later && tries < 300 && !gl.getProgramParameter(made[pi], later.COMPLETION_STATUS_KHR); tries++) yield true;
         made[pi] = ready(made[pi]); yield;
       }
     } catch (err) { if (window.console) console.warn('[3D building]', err.message); return null; }
     pSolid = made[0]; pGlass = made[1]; pTex = made[2]; pBg = made[3]; pGround = made[4]; pBright = made[5]; pBlur = made[6]; pFinal = made[7]; pSky = made[8]; pAa = made[9]; pDepth = made[10]; pAo = made[11]; pAoBlur = made[12];
 
     /* ---------- render targets ---------- */
-    var quality = lite ? .85 : 1, cw = 1, ch = 1, pw = 0, ph = 0, fw = 0, fh = 0, rt = null, asp = 1, depthOk = !lite;
+    // Full quality belongs to a building that stands (nearly) still. While it moves fast, a graphics card that is not known to be
+    // quick draws fewer pixels, so that the movement is smooth; and when it only sways, such a card draws every second picture, with all pixels.
+    var weak = lite ? true : null;                              // null: not known yet
+    var quality = lite ? .85 : 1, fast = .7, quick = false, sets = {}, uses = 0, cw = 1, ch = 1, pw = 0, ph = 0, fw = 0, fh = 0, rt = null, asp = 1, depthOk = !lite;
+    var asked = {};
     function target(w, h, kind) {                        // kind: 'mips' blurred copies, 'plain' 8 bits a colour
       var t = gl.createTexture(), f = gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -967,7 +971,8 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && hdr) { hdr = false; gl.deleteTexture(t); gl.deleteFramebuffer(f); return target(w, h, kind); }
+      // asked once for every kind: the answer comes only after everything else the graphics card still has to do
+      if (hdr && !asked[kind] && (asked[kind] = true) && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { hdr = false; gl.deleteTexture(t); gl.deleteFramebuffer(f); return target(w, h, kind); }
       return { t: t, f: f, w: w, h: h };
     }
     // the sky: painted once, and again when day and night change
@@ -1012,20 +1017,32 @@
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
     function daylight(u) { gl.uniform1f(u.day, day); if (u.shd) { gl.uniform1i(u.shd, 6); gl.uniformMatrix4fv(u.SM, false, sun.M); } }
-    function buildTargets() {
-      if (rt) { [rt.full, rt.a4, rt.b4, rt.a8, rt.b8, rt.mirror, rt.ldr, rt.ao, rt.ao2].forEach(function (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); }); gl.deleteTexture(rt.dep); gl.deleteRenderbuffer(rt.md); gl.deleteRenderbuffer(rt.rc); gl.deleteRenderbuffer(rt.rd); gl.deleteFramebuffer(rt.ms); }
+    function dropTargets(key) {
+      var r = sets[key]; delete sets[key];
+      [r.full, r.a4, r.b4, r.a8, r.b8, r.mirror, r.ldr, r.ao, r.ao2].forEach(function (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); });
+      if (r.dep) { gl.deleteTexture(r.dep); gl.deleteFramebuffer(r.df); }
+      gl.deleteRenderbuffer(r.md); gl.deleteRenderbuffer(r.rc); gl.deleteRenderbuffer(r.rd); gl.deleteFramebuffer(r.ms);
+    }
+    function buildTargets() {                                   // two sizes are kept, for standing still and for moving: changing between them costs nothing
+      var key = pw + 'x' + ph;
+      if (sets[key]) { rt = sets[key]; rt.used = ++uses; return; }
+      Object.keys(sets).sort(function (a, b) { return sets[b].used - sets[a].used; }).slice(1).forEach(dropTargets);
       var q = function (n) { return [Math.max(2, Math.round(pw / n)), Math.max(2, Math.round(ph / n))]; };
-      rt = { full: target(pw, ph), ldr: target(pw, ph, 'plain') };
-      // depth of the finished picture, for the contact shadows
+      rt = sets[key] = { full: target(pw, ph), ldr: target(pw, ph, 'plain'), used: ++uses };
+      var half = q(2);
+      // depth of the picture, for the contact shadows: they are half the size, so it is too
       rt.dep = pAo ? gl.createTexture() : null;
       if (pAo) {
         gl.bindTexture(gl.TEXTURE_2D, rt.dep);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, pw, ph, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, half[0], half[1], 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
         [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(function (f) { gl.texParameteri(gl.TEXTURE_2D, f, gl.NEAREST); });
         [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (f) { gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE); });
-        gl.bindFramebuffer(gl.FRAMEBUFFER, rt.full.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, rt.dep, 0);
+        rt.df = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, rt.df); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, rt.dep, 0);
+        gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+        if (!asked.depth && (asked.depth = true) && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) depthOk = false;
       }
-      var half = q(2), soft = pAo ? half : [2, 2]; rt.ao = target(soft[0], soft[1], 'deep'); rt.ao2 = target(soft[0], soft[1], 'deep');
+      var soft = pAo ? half : [2, 2]; rt.ao = target(soft[0], soft[1], 'deep'); rt.ao2 = target(soft[0], soft[1], 'deep');
       rt.mirror = target(half[0], half[1], 'mips'); rt.md = gl.createRenderbuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, rt.mirror.f); gl.bindRenderbuffer(gl.RENDERBUFFER, rt.md); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, half[0], half[1]);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rt.md);
@@ -1043,15 +1060,15 @@
       cw = canvas.clientWidth || 1; ch = canvas.clientHeight || 1; asp = cw / ch;
       var dpr = Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 1.75), W = Math.max(2, Math.round(cw * dpr)), H = Math.max(2, Math.round(ch * dpr));
       // The canvas always has all its pixels. The scene is drawn with fewer on 4K screens and weak graphics cards, then sharpened.
-      var part = Math.min(1, Math.sqrt(2.4e6 / (W * H))) * quality, w = Math.max(2, Math.round(W * part)), h = Math.max(2, Math.round(H * part));
-      if (W !== fw || H !== fh) { fw = canvas.width = W; fh = canvas.height = H; }
+      var part = Math.min(1, Math.sqrt(2.4e6 / (W * H))) * (quick ? Math.min(quality, fast) : quality), w = Math.max(2, Math.round(W * part)), h = Math.max(2, Math.round(H * part));
+      if (W !== fw || H !== fh) { fw = canvas.width = W; fh = canvas.height = H; Object.keys(sets).forEach(dropTargets); pw = ph = 0; }
       if (w === pw && h === ph) return;
       pw = w; ph = h;
       buildTargets(); fresh = 2;
     }
 
     /* ---------- state ---------- */
-    var running = false, last = 0, clock = 0, frames = 0, slow = 0, late = 0, ups = 0, signOn = 0, mirror = true, turn = false, fresh = 60;
+    var running = false, last = 0, clock = 0, frames = 0, slow = 0, late = 0, signOn = 0, mirror = true, turn = false, fresh = 8, stood = 0, rush = 0, tried = 0, tick = 100;      // tick: the time from one picture of this screen to the next
     var drag = null;                                            // finger or mouse that is turning the building
     var listeners = {}, hot = -1, opened = -1, openT = 0, openDone = null, openDur = 1.35;
     var intro = opt.still ? 1 : 0;
@@ -1119,6 +1136,7 @@
     }
 
     /* ---------- drawing ---------- */
+    var solids = [];                                            // what drawFloors(1) has drawn
     function drawFloors(mir) {                                // solids, sky behind them, then everything see-through
       var i, p, u = pSolid.u;
       gl.useProgram(pSolid.p);
@@ -1126,6 +1144,7 @@
       gl.frontFace(mir < 0 ? gl.CW : gl.CCW);
       gl.enable(gl.CULL_FACE);
       var all = parts.concat(lids, around).filter(function (q) { return !(day && q.night) && !(q.side && q.y < (q.side > 1 ? -3.8 : -8.5)); });
+      if (mir > 0) solids = all;
       if (mir > 0 && !lite) {                                  // depth first, so that hidden walls are never painted
         var w = pDepth.u; gl.useProgram(pDepth.p); gl.uniformMatrix4fv(w.VP, false, cam.VP); gl.uniform1f(w.mir, mir); gl.colorMask(false, false, false, false);
         for (i = 0; i < all.length; i++) { p = all[i]; gl.uniform3f(w.T, p.x, p.y, p.z); gl.bindVertexArray(p.m.a); gl.drawArrays(gl.TRIANGLES, 0, p.m.n); }
@@ -1155,6 +1174,15 @@
       }
       drawTex(mir, true);
       gl.depthMask(true); gl.disable(gl.BLEND); gl.frontFace(gl.CCW);
+    }
+    // How far away everything is, drawn once more in a small picture. (Taking it out of the big one is six times as much work for the graphics card)
+    function depthPicture() {
+      var u = pDepth.u, put = function (v, p) { gl.uniform3f(u.T, p.x, p.y, p.z); gl.bindVertexArray(v.a); gl.drawArrays(gl.TRIANGLES, 0, v.n); };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, rt.df); gl.viewport(0, 0, rt.ao.w, rt.ao.h);
+      gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.CULL_FACE);
+      gl.useProgram(pDepth.p); gl.uniformMatrix4fv(u.VP, false, cam.VP); gl.uniform1f(u.mir, 1);
+      solids.forEach(function (p) { put(p.m, p); });
+      gl.disable(gl.CULL_FACE); put(ground, { x: 0, y: 0, z: 0 }); gl.disable(gl.DEPTH_TEST);
     }
     function drawGround() {
       var u = pGround.u; gl.useProgram(pGround.p);
@@ -1195,8 +1223,8 @@
       var shade = depthOk && quality > .6; mirror = quality > .6;
       gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST);
       sunSees();
-      // While the building only sways, the mirror picture and the soft shadows take turns: one in every frame
-      var calm = intro >= 1 && opened < 0 && !drag && !fresh, odd = (turn = !turn); if (intro >= 1) fresh = Math.max(0, fresh - 1);
+      // While the building only sways, or when the graphics card needs all its time for a movement, the mirror picture and the soft shadows take turns: one in every frame
+      var calm = !fresh && (quick || (intro >= 1 && opened < 0 && !drag)), odd = (turn = !turn); if (intro >= 1 || quick) fresh = Math.max(0, fresh - 1);
       if (mirror && (odd || !calm)) {                           // the scene upside down, for the damp ground
         gl.bindFramebuffer(gl.FRAMEBUFFER, rt.mirror.f); gl.viewport(0, 0, rt.mirror.w, rt.mirror.h);
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
@@ -1210,12 +1238,9 @@
 
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rt.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, rt.full.f);
       gl.blitFramebuffer(0, 0, pw, ph, 0, 0, pw, ph, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-      if (shade) {
-        gl.blitFramebuffer(0, 0, pw, ph, 0, 0, pw, ph, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-        if (depthOk === true) { depthOk = gl.getError() ? 0 : 1; shade = !!depthOk; }        // asked once
-      }
       if (shade && (!odd || !calm)) {
-        pass(pAo, rt.ao, function (u) { bind(5, rt.dep, u.dep); gl.uniform4fv(u.lens, cam.lens); gl.uniform2f(u.px, 1 / pw, 1 / ph); });
+        depthPicture();
+        pass(pAo, rt.ao, function (u) { bind(5, rt.dep, u.dep); gl.uniform4fv(u.lens, cam.lens); gl.uniform2f(u.px, 1 / rt.ao.w, 1 / rt.ao.h); });
         pass(pAoBlur, rt.ao2, function (u) { bind(0, rt.ao.t, u.tex); gl.uniform2f(u.px, 1 / rt.ao.w, 1 / rt.ao.h); });
       }
       pass(pBright, rt.a4, function (u) { bind(0, rt.full.t, u.tex); });
@@ -1233,9 +1258,16 @@
     /* ---------- loop ---------- */
     function frame(t) {
       if (!running) return;
-      if (lite && intro >= 1 && opened < 0 && !drag && !fresh && t - last < 30) { requestAnimationFrame(frame); return; }
+      var going = intro < 1 || opened >= 0 || !!drag || (last - orbit.back < 400 && orbit.back > 0) || (Math.abs(orbit.dy) > 1 && t - orbit.back > 5000);
+      if (quick !== (going && weak !== false)) {
+        quick = !quick; resize();
+        if (!quick && rush > 27 && fast > .55) { fast = .55; quick = true; resize(); quick = false; resize(); }      // that was not smooth: still fewer pixels the next time, made ready now
+        frames = slow = rush = 0;
+      }
+      if (weak && !going && !fresh && t - last < (lite ? 30 : 25)) { requestAnimationFrame(frame); return; }
+      if (stood > .15 && opened >= 0 && !fresh) { last = t; requestAnimationFrame(frame); return; }        // the opened floor stands still until its first photo is ready
       var dt = clamp((t - last) / 1000 || .016, 0, .05), real = t - last; last = t;
-      clock += dt;
+      clock += dt; stood = opened >= 0 && openT >= 1 ? stood + dt : 0;
       if (intro < 1) intro = Math.min(1, intro + dt / 2.6);
       if (opened >= 0 && openT < 1) openT = Math.min(1, openT + dt / openDur);
       if (!drag && (orbit.dy || orbit.dp) && t - orbit.back > 5000) { orbit.dy *= Math.exp(-dt * 1.2); orbit.dp *= Math.exp(-dt * 1.2); }
@@ -1261,13 +1293,19 @@
       render();
       fire('frame');
       if (opened >= 0 && openT >= 1 && openDone) { var d = openDone; openDone = null; d(); }
-      // Weak graphics card: draw fewer pixels. The first seconds do not count, because the photos are being unpacked
-      // then, and a computer that has caught up gets the full picture back.
-      late = real > 120 ? late + 1 : 0;                         // one hiccup does not count either
-      if (intro >= 1 && ++frames > (lite ? 15 : 90) && real > 0 && (real < 120 || late > 6)) {
-        slow = lerp(slow || real, real, .04);
-        if (frames > (lite ? 45 : 200) && slow > (lite ? 42 : 36) && quality > .55) { quality = quality > .9 ? .85 : quality > .8 ? .7 : .55; frames = 0; slow = 0; resize(); }
-        else if (frames > 1500 && slow < 19 && quality < 1 && ups < 2) { ups++; quality = quality < .6 ? .7 : quality < .8 ? .85 : 1; frames = 0; slow = 0; resize(); }
+      late = real > 120 ? late + 1 : 0;                         // one hiccup does not count
+      if (real > 5) tick = Math.min(tick + .02, real);
+      if (real > 0 && (real < 120 || late > 6)) {
+        if (going) { if (!stood) rush = lerp(rush || real, real, .06); }
+        else {
+          slow = lerp(slow || real, real, .05); frames++;
+          if (weak === null) {                                  // the first moments of standing still show what this graphics card can do
+            if (frames > 50) { weak = slow > Math.max(18.5, tick * 1.15); frames = slow = 0; }
+          } else if (!weak) {
+            if (frames > 90 && slow > Math.max(19.5, tick * 1.2)) { weak = true; frames = slow = 0; }
+          } else if (frames > (lite ? 45 : 60) && slow > (lite ? 42 : 40) && quality > .55) { quality = quality > .9 ? .85 : quality > .8 ? .7 : .55; frames = slow = 0; resize(); }
+          else if (!lite && frames > 300 && slow < 35 && tried < 2) { tried++; weak = null; quality = 1; frames = slow = 0; resize(); }      // perhaps the computer was only busy with something else
+        }
       }
       requestAnimationFrame(frame);
     }
@@ -1316,7 +1354,7 @@
       setStage: function (s) { stage = s; resize(); },
       highlight: function (i) { hot = i; },
       open: function (i, done) { if (opened >= 0) return; opened = i; openT = 0; openDone = done; hot = -1; intro = 1; },
-      reset: function () { opened = -1; openT = 0; openDone = null; hot = -1; orbit.dy = orbit.dp = 0; fresh = 60; },
+      reset: function () { opened = -1; openT = 0; openDone = null; hot = -1; orbit.dy = orbit.dp = 0; fresh = 8; },
       // right-most point of a floor on the screen, for the line to its button
       anchor: function (i, side) {
         var p = parts[i], best = null;
@@ -1339,11 +1377,11 @@
           old.className = 'k-building k-was'; canvas.parentNode.insertBefore(old, canvas.nextSibling);
           old.getBoundingClientRect(); requestAnimationFrame(function () { requestAnimationFrame(function () { old.classList.add('gone'); }); }); setTimeout(function () { old.remove(); }, 1300);
         }
-        day = on; paintSky(); fresh = 60;
+        day = on; paintSky(); fresh = 8;
         return api;
       },
       isDay: function () { return !!day; },
-      info: function () { return { quality: quality, ms: slow, hdr: hdr, size: [pw, ph], canvas: [fw, fh], shade: !!depthOk }; }
+      info: function () { return { quality: quality, ms: slow, hdr: hdr, size: [pw, ph], canvas: [fw, fh], shade: !!depthOk, weak: weak, moving: fast }; }
     };
     canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); running = false; fire('lost'); });
     return api;

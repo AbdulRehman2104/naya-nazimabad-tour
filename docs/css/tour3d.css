@@ -83,7 +83,12 @@ body.kiosk {
   background: var(--deep); color: var(--muted);
   font-size: 1.0625rem; font-weight: 500;
   transition: opacity .5s;
+  opacity: .999;                                             /* so that the browser really draws what is behind it: see rehearse() in kiosk.js */
 }
+/* everything that comes up only later in a room, for one moment behind the loading screen */
+.k-rehearsal .tv-hotspots, .k-rehearsal .hint { opacity: 1 !important; transition: none !important; }
+.k-rehearsal .tv-hotspot { visibility: visible !important; }
+.k-rehearsal .k-card { animation: none !important; }
 .boot.done { opacity: 0; pointer-events: none; }
 .boot svg, .k-rising svg { width: 6.875rem; overflow: visible; }
 .boot g, .k-rising g { animation: boot 1.8s calc(var(--i) * .13s) cubic-bezier(.3, 0, .2, 1) infinite alternate; }

@@ -151,6 +151,45 @@
     }
     if (gl) glStart();
 
+    // ---------- photos go to the graphics card in small parts ----------
+    // Handing over a whole photo at once, or making room for one while the view is moving, stops the picture for up to half a
+    // second. So room for the photos is made while the tour loads and used again and again, and a photo is unpacked in the
+    // background and handed over strip by strip, a little in every picture. (makeTexture below does it at once, for old browsers.)
+    var PLAIN = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };      // the photos have no transparency and no colour profile
+    var PART = 524288;                                       // pixels handed over in one go
+    var free = [];                                           // rooms on the graphics card that are not in use
+    function newRoom(w, h) {
+      var t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log(Math.max(w, h)) / Math.LN2) + 1, gl.RGBA8, w, h);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      t._w = w; t._h = h;
+      return t;
+    }
+    function strip(src, x, y, w, from, rows) {               // some rows of a picture, to their place in the texture that is bound
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, from);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y + from, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    }
+    // The first use of new memory is what takes time: fill it once with nothing, part by part, while the loading screen is up
+    function warm(t, cols, w, h) {                           // cols: rooms for the full-size photo are filled piece by piece, as later
+      var c = gl, rows = Math.min(h, Math.floor(PART / w)), empty = new Uint8Array(w * rows * 4), x = 0, y = 0;
+      return function () {                                   // one part; true when all of it is done
+        if (lost || gl !== c) return true;
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, x * w, y, w, Math.min(rows, h - y), gl.RGBA, gl.UNSIGNED_BYTE, empty);
+        if ((x += 1) >= cols) { x = 0; y += rows; }
+        if (y < h) return false;
+        gl.generateMipmap(gl.TEXTURE_2D);
+        return true;
+      };
+    }
+
     function makeTexture(img) {
       var src = img, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
       if (w > maxTex) {                      // too big for this device: scale down first
@@ -193,7 +232,7 @@
     function glLost() {
       if (lost) return;
       lost = true;
-      textures = {}; texOrder = []; hd.tex = null; hdDrop();
+      textures = {}; texOrder = []; free = []; hd.tex = null; hdDrop();
       prev = null; fading = false;
       canvas.style.visibility = 'hidden';
       moving = true; layer.classList.add('tv-moving');
@@ -229,7 +268,7 @@
         whenReady(function () {
           if (e.error || id !== currentId || textures[id]) return;
           if (!images[id]) { showAgain(); return; }
-          upload(id); dirty = true;
+          pour(id, function () { dirty = true; });
         });
       });
     }
@@ -251,7 +290,7 @@
         img.onload = function () {
           if (!cssMode) {                              // unpack the photo off-screen first, so nothing stutters later
             var ok = function () { if (!e.ready) { e.ready = true; flush(e); } };
-            if (img.decode) img.decode().then(ok, ok); else ok();
+            if (img.decode && !canPour(img)) img.decode().then(ok, ok); else ok();              // pour() unpacks it by itself
             return;
           }
           buildCube(id, img, function (cube) { e.cube = cube; e.ready = true; flush(e); });
@@ -301,19 +340,68 @@
         texOrder.splice(texOrder.indexOf(id), 1); texOrder.push(id);
         return textures[id];
       }
-      textures[id] = cssMode ? images[id].cube : makeTexture(images[id].img);
-      texOrder.push(id);
-      if (LITE && !cssMode && scenes[id].type !== 'photo') delete images[id];              // the unpacked photo is not needed twice
-      var spare = texOrder.filter(function (k) { return k !== currentId && !(prev && prev.id === k); });
-      while (texOrder.length > (cssMode ? 2 : 3) && spare.length) {          // free GPU memory of rooms visited long ago
-        var old = spare.shift();
-        texOrder.splice(texOrder.indexOf(old), 1);
-        if (cssMode) { if (textures[old].parentNode) textures[old].parentNode.removeChild(textures[old]); delete images[old]; }
-        else gl.deleteTexture(textures[old]);
-        delete textures[old];
-      }
+      keep(id, cssMode ? images[id].cube : makeTexture(images[id].img));
+      tidy(cssMode ? 2 : 3);
       return textures[id];
     }
+    function keep(id, t) {
+      textures[id] = t;
+      texOrder.push(id);
+      if (LITE && !cssMode && scenes[id].type !== 'photo') delete images[id];              // the unpacked photo is not needed twice
+    }
+    function tidy(most) {                                    // give back the GPU memory of rooms visited long ago
+      var spare = texOrder.filter(function (k) { return k !== currentId && !(prev && prev.id === k); });
+      while (texOrder.length > most && spare.length) {
+        var old = spare.shift(), t = textures[old];
+        texOrder.splice(texOrder.indexOf(old), 1);
+        delete textures[old];
+        if (cssMode) { if (t.parentNode) t.parentNode.removeChild(t); delete images[old]; }
+        else if (t._h && free.length < 2) free.push(t);      // the next photo goes there
+        else gl.deleteTexture(t);
+      }
+    }
+    // A photo that has been downloaded goes to the graphics card, a part of it in every picture; cb() when it is there
+    var pouring = {};
+    function canPour(img) { return !cssMode && isGL2 && !!window.createImageBitmap && !!window.fetch && img.naturalWidth <= maxTex; }
+    // Out of the file the browser unpacks a photo in the background, out of an <img> it would hold up the page. (The file is there already; it comes from the browser's store.)
+    function bitmapOf(img) {
+      return fetch(img.currentSrc || img.src, { cache: 'force-cache' }).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { return createImageBitmap(b, PLAIN); })
+        .catch(function () { return createImageBitmap(img, PLAIN); });
+    }
+    function pour(id, cb) {
+      var e = images[id], img = e && e.img;
+      if (textures[id] || !e || !e.ready || !canPour(img)) {
+        if (e && e.ready && !lost) { try { texFor(id); } catch (err) { /* showScene reports it */ } }
+        cb(); return;
+      }
+      if (pouring[id]) { pouring[id].push(cb); return; }
+      var calls = pouring[id] = [cb], c = gl, w = img.naturalWidth, h = img.naturalHeight, rows = Math.max(1, Math.floor(PART / w)), y = 0, t = null;
+      function end() { delete pouring[id]; calls.forEach(function (fn) { fn(); }); }
+      bitmapOf(img).then(function (b) {
+        (function part() {
+          if (lost || gl !== c) {                            // the graphics memory was taken away: once more when it is back
+            b.close(); delete pouring[id];
+            if (!images[id]) images[id] = e;
+            whenReady(function () { calls.forEach(function (fn) { pour(id, fn); }); });
+            return;
+          }
+          if (!t) {
+            tidy(2);                                         // whoever leaves makes room for the new one
+            for (var i = 0; i < free.length && !t; i++) if (free[i]._w === w && free[i]._h === h) t = free.splice(i, 1)[0];
+            t = t || newRoom(w, h);
+          }
+          gl.bindTexture(gl.TEXTURE_2D, t);
+          strip(b, 0, 0, w, y, Math.min(rows, h - y));
+          y += rows;
+          if (y < h) { soon(part); return; }
+          gl.generateMipmap(gl.TEXTURE_2D);
+          b.close();
+          keep(id, t);
+          end();
+        })();
+      }).catch(function () { try { texFor(id); } catch (err) { /* showScene reports it */ } end(); });
+    }
+    function soon(fn) { if (document.hidden) setTimeout(fn, 0); else requestAnimationFrame(fn); }
     function preloadLinks(id) {
       if (cssMode) return;                                // CSS mode: keep memory low, build rooms on demand
       var next = (scenes[id].hotSpots || []).filter(function (h) { return h.sceneId && scenes[h.sceneId]; }).map(function (h) { return h.sceneId; });
@@ -340,6 +428,22 @@
       hd.w = Math.min(HDINFO.w, Math.floor(maxTex / HDINFO.cols), small ? 1024 : 1e9);
       hd.h = Math.round(HDINFO.h * hd.w / HDINFO.w);
     }
+    function hdRoom() {
+      hd.tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, hd.tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 5, gl.RGBA8, hd.w * HDINFO.cols, hd.h * HDINFO.rows);
+      var full = gl.getError() === gl.OUT_OF_MEMORY;
+      if (full) { gl.deleteTexture(hd.tex); hd.tex = null; hd.ok = false; }
+      else {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      return !full;
+    }
     function hdDrop() { hd.run++; hd.id = null; hd.mix = 0; hd.busy = false; }
     function hdLoad(id) {
       var web = HDINFO.url && HDINFO.places.indexOf(id) >= 0;                          // website: the pieces are small files, fetched when needed
@@ -349,18 +453,7 @@
       hd.busy = true;
       var parts = web ? null : el.textContent.split(',');
       var run = ++hd.run, first = true, n = web ? HDINFO.cols * HDINFO.rows : parts.length, next = 0, left = n, ready = [];
-      if (!hd.tex) {
-        hd.tex = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, hd.tex);
-        gl.texStorage2D(gl.TEXTURE_2D, 5, gl.RGBA8, hd.w * HDINFO.cols, hd.h * HDINFO.rows);
-        if (gl.getError() === gl.OUT_OF_MEMORY) { gl.deleteTexture(hd.tex); hd.ok = false; hd.busy = false; gl.activeTexture(gl.TEXTURE0); return; }
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-        gl.activeTexture(gl.TEXTURE0);
-      }
+      if (!hd.tex && !hdRoom()) { hd.busy = false; return; }
       function unpack() {                                    // a few pieces are unpacked at the same time, away from the screen's work
         if (run !== hd.run || next >= n) return;
         if (web && (urgent || paused)) { setTimeout(unpack, 200); return; }
@@ -375,22 +468,23 @@
         show(i, new Blob([a], { type: 'image/jpeg' })).catch(function () { if (run === hd.run) { hdDrop(); hd.ok = false; } });          // the light photo stays
       }
       function show(i, blob) {
-        var size = hd.w === HDINFO.w ? {} : { resizeWidth: hd.w, resizeHeight: hd.h, resizeQuality: 'high' };
-        return createImageBitmap(blob, size).then(function (b) {
+        var how = hd.w === HDINFO.w ? PLAIN : Object.assign({ resizeWidth: hd.w, resizeHeight: hd.h, resizeQuality: 'high' }, PLAIN);
+        return createImageBitmap(blob, how).then(function (b) {
           if (run !== hd.run) { b.close(); return; }
-          ready.push([i, b]); setTimeout(unpack, 0);
+          ready.push([i, b, 0]); setTimeout(unpack, 0);
         });
       }
       (function put() {
         if (run !== hd.run) { ready.forEach(function (r) { r[1].close(); }); return; }
+        for (var other in pouring) { requestAnimationFrame(put); return; }      // the photo somebody is waiting for goes first
         if (fading) { requestAnimationFrame(put); return; }      // the place we leave still shows its own full-size photo
         if (first) { first = false; hd.id = null; hd.mix = 0; dirty = true; }
-        var began = now(), r;
+        var r = ready[0], rows = Math.max(1, Math.ceil(hd.h / Math.ceil(hd.w * hd.h / PART)));
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, hd.tex);
-        while (now() - began < (LITE || (anim && anim.lock) ? 1 : 6) && (r = ready.shift())) {        // one piece per frame while the view is flying
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, (r[0] % HDINFO.cols) * hd.w, Math.floor(r[0] / HDINFO.cols) * hd.h, gl.RGBA, gl.UNSIGNED_BYTE, r[1]);
-          r[1].close(); left--;
+        if (r) {                                             // a part of a piece in every picture (r[2]: rows that are there already)
+          strip(r[1], (r[0] % HDINFO.cols) * hd.w, Math.floor(r[0] / HDINFO.cols) * hd.h, hd.w, r[2], Math.min(rows, hd.h - r[2]));
+          r[2] += rows;
+          if (r[2] >= hd.h) { r[1].close(); ready.shift(); left--; }
         }
         if (!left) {
           gl.generateMipmap(gl.TEXTURE_2D); hd.id = id; hd.busy = false; hd.since = clock;
@@ -670,7 +764,7 @@
         d.className = 'tv-hotspot ' + (hs.cssClass || 'tv-hotspot-default');
         if (hs.createTooltipFunc) hs.createTooltipFunc(d, hs.createTooltipArgs);
         else if (hs.text) d.title = hs.text;
-        d.addEventListener('pointerdown', function (e) { e.stopPropagation(); if (hs.sceneId && scenes[hs.sceneId] && !cssMode && !lost) getImage(hs.sceneId); });      // a head start: the photo is on its way before the finger is up
+        d.addEventListener('pointerdown', function (e) { e.stopPropagation(); if (hs.sceneId && scenes[hs.sceneId] && !cssMode && !lost) getImage(hs.sceneId, function (e) { if (!e.error && !lost) pour(hs.sceneId, function () {}); }); });      // a head start: the photo is on its way before the finger is up
         d.addEventListener('click', function (e) {
           e.stopPropagation();
           if (hs.sceneId) api.walkTo(hs.sceneId, hs);
@@ -812,9 +906,9 @@
       busy = true;
       errBox.hidden = true;
       clearTimeout(loaderTimer);
-      loaderTimer = setTimeout(function () { loader.hidden = false; }, 180);
+      loaderTimer = setTimeout(function () { loader.hidden = false; }, 600);
       dirty = true;
-      need(id, function (e) { whenReady(function () {
+      need(id, function (e) { whenReady(function () { pour(id, function () {
         if (mine !== trip) return;                           // another room was chosen meanwhile
         clearTimeout(loaderTimer);
         loader.hidden = true;
@@ -859,7 +953,7 @@
         preloadLinks(id);
         fire('load', id, opts.via);
         if (queued) { var q = queued; queued = null; if (q !== id) setTimeout(function () { api.travelTo(q); }, 350); }
-      }); });
+      }); }); });
     }
 
     // After walking in: if no way onward is in view, turn gently towards the next arrow
@@ -926,23 +1020,21 @@
     api.canPlanet = function () { return !cssMode; };
     api.isLimited = function (id) { var s = scenes[id || currentId]; return !!(s && s.limit); };
     api.setPaused = function (on) { if (paused && !on) { last = now(); dirty = true; if (!cssMode) setTimeout(showAgain, 0); } paused = on; return api; };
-    api.preload = function (id, cb) { if (scenes[id]) (cb ? need : getImage)(id, function (e) { if (!e.error && (cb || !LITE)) upload(id); if (cb) cb(); }); return api; };
+    api.preload = function (id, cb) { if (scenes[id]) (cb ? need : getImage)(id, function (e) { var end = cb || function () {}; if (!e.error && (cb || !LITE)) pour(id, end); else end(); }); return api; };
     function setPlanet(on) { if (planet !== on) { planet = on; fire('planet', on); } }
     // Photo downloaded, unpacked and on the graphics card, so the move itself runs smoothly
     function ready(id, cb) {
       var mine = ++trip;
       clearTimeout(loaderTimer);
-      loaderTimer = setTimeout(function () { loader.hidden = false; }, 250);
+      loaderTimer = setTimeout(function () { loader.hidden = false; }, 600);
       dirty = true;                                          // busy now: the signs step aside before the loading note appears
-      need(id, function (e) { whenReady(function () {
+      need(id, function (e) { whenReady(function () { pour(id, function () {
         if (mine !== trip) return;                           // another room was chosen meanwhile
         clearTimeout(loaderTimer); loader.hidden = true;
         if (e.error) { busy = false; showError(e.error); return; }
-        upload(id);
         cb();
-      }); });
+      }); }); });
     }
-    function upload(id) { if (!cssMode && !lost) { try { texFor(id); } catch (err) { /* showScene reports it */ } } }
 
     // Walk towards a hotspot (zoom into the doorway), then cross-fade into the next room.
     api.walkTo = function (id, hs) {
@@ -1123,6 +1215,20 @@
     };
 
     // first scene
+    // Room for the photos, made while the loading screen is up. api.prepared(fn): fn() when that is done
+    var jobs = [], doneJobs = [], usual = LITE ? [2048, 1024] : [4096, 2048];      // the usual size of the light photos
+    if (isGL2 && !lost && usual[0] <= maxTex) {
+      for (var rn = 0; rn < (LITE ? 2 : 3); rn++) { var rt = newRoom(usual[0], usual[1]); free.push(rt); jobs.push(warm(rt, 1, usual[0], usual[1])); }
+      if (hd.ok && !(navigator.connection && navigator.connection.saveData) && hdRoom()) jobs.push(warm(hd.tex, HDINFO.cols, hd.w, hd.h * HDINFO.rows));
+    }
+    (function work() {
+      var began = now();
+      while (jobs.length && now() - began < 8) { try { if (jobs[0]()) jobs.shift(); } catch (err) { jobs.shift(); } }
+      if (jobs.length) { setTimeout(work, 4); return; }
+      var w = doneJobs; doneJobs = null; w.forEach(function (fn) { fn(); });
+    })();
+    api.prepared = function (fn) { if (doneJobs) doneJobs.push(fn); else fn(); return api; };
+
     var first = defaults.firstScene || Object.keys(scenes)[0];
     api.begin = function () { if (!currentId && !busy) showScene(first); return api; };
     if (!defaults.waitForVisitor) setTimeout(api.begin, 0);  // phones: the home screen covers the photo, so it is not loaded for nothing

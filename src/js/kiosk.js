@@ -157,7 +157,17 @@
       still: STILL,
       lite: LITE
     };
-    if (!LITE && !again) { useBuilding(window.Building3D.create($('kBuilding'), how)); return; }
+    if (!LITE && !again) {                                   // made in small steps behind the loading screen, so that screen keeps moving
+      rising = true;
+      window.Building3D.build($('kBuilding'), how, function () { return true; }, function (b) {
+        rising = false;
+        useBuilding(b);
+        if (b && atHome) measureHome();
+        if (!b && viewer.setPaused) viewer.setPaused(false);        // no 3D here: the photo is the background
+        curtain();
+      }, 24);
+      return;
+    }
     rising = true;
     body.classList.add('k-rises');
     var gone = false, canvas = $('kBuilding');
@@ -313,7 +323,7 @@
     dressHome();
     if (building) { building.start(); measureHome(); }
     if (building || rising) {
-      setTimeout(function () { if (atHome && viewer.setPaused) viewer.setPaused(true); }, 900);   // hidden behind the model
+      setTimeout(function () { if (atHome && (building || rising) && viewer.setPaused) viewer.setPaused(true); }, 900);   // hidden behind the model
       floors.filter(function (f) { return f.scenes.length; }).slice(0, 2).forEach(function (f) { if (viewer.preload) setTimeout(function () { if (atHome) viewer.preload(wished(f.firstScene || f.scenes[0].id)); }, 2600); });
     }
   }
@@ -772,9 +782,33 @@
   if (!LITE || app.isEditing()) updateFloorUI(app.currentScene());      // phones: the lists are made when a floor is opened
   if (!app.isEditing()) showHome();
 
-  // The opening animation starts when the page is really on screen
-  var boot = $('boot');
-  if (boot) requestAnimationFrame(function () { setTimeout(function () { boot.classList.add('done'); setTimeout(function () { boot.remove(); }, 600); }, 200); });
+  // The loading screen goes when the building stands and there is room for the photos. The opening animation starts when the page is really on screen
+  var boot = $('boot'), waits = 2;
+  // The browser makes glass, buttons and pictures when they are first seen, which can hold it up for half a second. It does that
+  // now, behind the loading screen, and not in the middle of the first flight into a room
+  function rehearse(then) {
+    if (LITE || !atHome) { then(); return; }
+    body.classList.remove('k-at-home'); body.classList.add('k-rehearsal');
+    var left = 6;
+    (function next() {
+      if (left--) { requestAnimationFrame(next); return; }
+      body.classList.remove('k-rehearsal');
+      if (atHome) body.classList.add('k-at-home');
+      then();
+    })();
+  }
+  function curtain() {
+    if (--waits) return;
+    if (boot) rehearse(raise); else if (building && atHome) building.start();
+  }
+  function raise() {
+    if (building && atHome) building.start();
+    requestAnimationFrame(function () { setTimeout(function () { boot.classList.add('done'); setTimeout(function () { boot.remove(); }, 600); }, 200); });
+  }
+  if (!rising || LITE) curtain();
+  var patience = setTimeout(prepared, 4000);                 // the room for the photos is not worth a longer wait
+  function prepared() { if (patience) { clearTimeout(patience); patience = 0; curtain(); } }
+  if (viewer.prepared) viewer.prepared(prepared); else prepared();
 
   window.Kiosk = { showHome: showHome, enterFloor: enterFloor, floors: floors, building: building };
 })();
