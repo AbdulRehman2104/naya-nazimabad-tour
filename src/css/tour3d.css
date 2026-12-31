@@ -212,6 +212,8 @@ body.kiosk {
 .k-day .k-hero h1 { text-shadow: 0 0.0625rem 0.1875rem rgba(4, 18, 48, .42), 0 0 2.25rem rgba(4, 24, 66, .55); }
 .k-day .k-sub, .k-day .k-clock { text-shadow: 0 1px 3px rgba(4, 18, 48, .7), 0 0 1.25rem rgba(4, 24, 66, .7); }
 .k-day .k-clock { color: #e6eefb; }
+.k-day .k-line:not(.hot):not(.soon) path { stroke: rgba(16, 58, 128, .62); }          /* on the pale ground */
+.k-day .k-line.hot path { stroke: var(--accent); }
 .k-day .k-logo { filter: drop-shadow(0 0.0625rem 0.25rem rgba(4, 18, 48, .55)); }
 
 /* floor buttons */
@@ -256,20 +258,32 @@ body.kiosk {
 .k-line .k-tag path { display: block; stroke-dasharray: none; stroke: var(--text); stroke-width: 2.2; }
 .k-line.hot .k-tag path { stroke: var(--accent-ink); }
 
-/* This building is wide and low: on landscape screens its name stands in the sky above it, the floors beside it */
+/* This building is long and low: on landscape screens it gets the whole width. Its name and the buttons stand in the sky above it, the floors in a row below */
 @media (min-width: 1001px) and (orientation: landscape) {
-  .k-home-main { grid-template-columns: minmax(0, 2.12fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: clamp(1rem, 2.4vw, 3rem); row-gap: 0; align-items: stretch; }
+  .k-home-main { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: clamp(1rem, 2.4vw, 3rem); row-gap: 0; align-items: stretch; }
   .k-hero { display: contents; }
-  .k-hero > * { grid-column: 1; transition: opacity .45s; }
+  .k-hero > * { transition: opacity .45s; }
   .k-home.opening .k-hero > * { opacity: 0; }
-  .k-hero h1 { max-width: none; margin-top: clamp(1rem, 3.4vh, 2.5rem); font-size: clamp(2.5rem, 4.3vw, 5.75rem); white-space: nowrap; }
-  .k-sub { max-width: none; margin-top: clamp(0.5rem, 1.5vh, 1rem); }
-  .k-stage { grid-column: 1; grid-row: 3; margin: 0 -1% 0 -2.6%; }
-  .k-cta { grid-row: 4; margin-top: 0; }
-  .k-floors { grid-column: 2; grid-row: 1 / 5; align-self: center; gap: clamp(0.75rem, 2vh, 1.25rem); }
-  .k-floor { height: clamp(5.5rem, 15vh, 9rem); }
+  .k-hero h1 { grid-column: 1; grid-row: 1; max-width: none; margin-top: clamp(0.75rem, 2.8vh, 2rem); font-size: clamp(2.25rem, 3.7vw, 5rem); white-space: nowrap; }
+  .k-sub { grid-column: 1; grid-row: 2; max-width: none; margin-top: clamp(0.375rem, 1.1vh, 0.75rem); font-size: clamp(1rem, 1.2vw, 1.375rem); }
+  .k-cta { grid-column: 2; grid-row: 1 / 3; align-self: end; flex-wrap: nowrap; gap: clamp(0.5rem, .8vw, 0.875rem); margin-top: 0; }
+  .k-cta .k-btn { min-height: 3.75rem; padding: 0 clamp(1rem, 1.5vw, 1.625rem); font-size: clamp(1rem, 1.1vw, 1.1875rem); }
+  .k-cta .k-daynight { height: 3.75rem; font-size: 1rem; }
+  .k-stage { grid-column: 1 / 3; grid-row: 3; margin: clamp(0.5rem, 2vh, 1.5rem) 0 clamp(1.5rem, 6vh, 4rem); }
+  .k-floors { grid-column: 1 / 3; grid-row: 4; flex-direction: row-reverse; gap: clamp(0.75rem, 1.3vw, 1.5rem); transform: none; }
+  .k-home.opening .k-floors { transform: translateY(5rem); }
+  .k-floor { flex: 1 1 0; width: auto; min-width: 0; height: clamp(5.25rem, 14vh, 8.5rem); }
+  .k-floor.hot { transform: translateY(-0.5rem); }
+  .k-floor:active { transform: scale(.985); }
   .k-floor-img { aspect-ratio: 1.1; }
   .k-floor-sub { font-size: clamp(0.8125rem, .95vw, 1.0625rem); letter-spacing: -.01em; }
+}
+/* tablets: the buttons stand under the name, and the floor buttons are words only */
+@media (min-width: 1001px) and (max-width: 1240px) and (orientation: landscape) {
+  .k-hero h1 { grid-column: 1 / 3; }
+  .k-cta { grid-row: 2; margin-top: 0.75rem; }
+  .k-sub { max-width: 21em; }
+  .k-floor-img { display: none; }
 }
 
 /* no 3D on this computer: the Main Gate photo turns slowly behind the home screen instead */
@@ -721,6 +735,25 @@ body.kiosk {
   .kiosk .hs-label { font-size: 0.9375rem; padding: 0.5rem 0.8125rem; }
   .kiosk .hint { font-size: 1rem; white-space: normal; width: max-content; max-width: 86vw; text-align: center; }
   .touring .topbar-actions #planetBtn { display: none; }
+}
+/* a phone held sideways: name and buttons in one line, the long building, the floors in a row */
+@media (max-width: 1000px) and (max-height: 600px) and (orientation: landscape) {
+  .kiosk.k-at-home .k-home { padding-top: calc(0.625rem + var(--safe-top)); padding-bottom: calc(0.75rem + var(--safe-bottom)); }
+  .k-logo { height: 1.875rem; }
+  .k-fs { height: 2.5rem; padding: 0 0.75rem; }
+  .k-fs span { display: none; }
+  .k-top-right .k-daynight { height: 2.5rem; }
+  .k-home-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; align-items: center; column-gap: 0.75rem; }
+  .k-hero h1 { grid-column: 1; grid-row: 1; margin-top: 0.25rem; font-size: clamp(1.25rem, 3.6vw, 2rem); white-space: nowrap; }
+  .k-sub, .k-floor-img { display: none; }
+  .k-cta { grid-column: 2; grid-row: 1; flex-wrap: nowrap; gap: 0.5rem; margin-top: 0.25rem; }
+  .k-cta .k-btn { flex: 0 0 auto; min-height: 2.5rem; padding: 0 0.875rem; border-radius: 0.8125rem; font-size: 0.875rem; }
+  .k-stage { grid-column: 1 / 3; grid-row: 2; align-self: stretch; min-height: 0; margin: 0.375rem 0 1.25rem; }
+  .k-floors { grid-column: 1 / 3; grid-row: 3; flex-direction: row-reverse; gap: 0.5rem; }
+  .k-floor, .k-floor.soon { flex: 1 1 0; width: auto; min-width: 0; height: 3.25rem; gap: 0.625rem; }
+  .k-floor-num { width: 2.625rem; font-size: 1.25rem; }
+  .k-floor-text strong { font-size: 1rem; }
+  .k-floor-sub { font-size: 0.75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hs *, .hs *::after, .k-card, .kiosk .info-card, .boot g, .k-rising g { animation: none !important; }

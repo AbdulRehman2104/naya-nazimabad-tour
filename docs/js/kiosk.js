@@ -152,7 +152,7 @@
       floors: floors.map(function (f) { return { lit: f.scenes.length > 0, photos: some(f.scenes, 5).map(thumbOf) }; }),
       accent: css.getPropertyValue('--accent-3d') || '#2076ee',
       sign: K.buildingSign,                                  // the logo on the wall of the building
-      yaw: 14,
+      yaw: -17,
       day: !homeNight(),
       still: STILL,
       lite: LITE
@@ -212,25 +212,27 @@
       else svg('text', { 'text-anchor': 'middle', y: 6 }, lines[i].tag).textContent = liftLabel(f, i);
     });
   }
-  var rowBox = [], upright = false, tagSize = 1;
+  var rowBox = [], upright = false, inRow = false, tagSize = 1;
   function measureHome() {
     if (!building || !atHome) return;
     var r = $('kStage').getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
     if (r.width) building.setStage({ x: (r.left + r.width / 2) / w, y: (r.top + r.height / 2) / h, w: r.width / w, h: r.height / h });
     var first = rows[0].getBoundingClientRect();
-    upright = first.left < r.right - 40;                     // buttons are below the building, not beside it
-    rowBox = rows.map(function (b) { var q = b.getBoundingClientRect(); return [q.left, q.top + q.height / 2]; });
+    inRow = rows.length > 1 && Math.abs(rows[1].getBoundingClientRect().top - first.top) < 20;      // buttons side by side below the building
+    upright = !inRow && first.left < r.right - 40;           // buttons one above the other below the building, not beside it
+    rowBox = rows.map(function (b) { var q = b.getBoundingClientRect(); return inRow ? [q.left + q.width / 2, q.top] : [q.left, q.top + q.height / 2]; });
     tagSize = clamp(r.height / 520, .62, 1.3);
     $('kLines').classList.toggle('tags', upright);
   }
   function drawLines() {
     if (!atHome) return;
     lines.forEach(function (l, i) {
-      var a = building.anchor(i, upright ? -1 : 1);
+      var a = building.anchor(i, inRow ? 0 : upright ? -1 : 1);
       if (!a || !rowBox[i]) return;
       if (upright) { l.tag.setAttribute('transform', 'translate(' + Math.max(a[0] - 28 * tagSize, 20 * tagSize + 6).toFixed(1) + ' ' + a[1].toFixed(1) + ') scale(' + tagSize + ')'); return; }
-      var x = rowBox[i][0] - 2, y = rowBox[i][1], bend = Math.max(a[0] + 14, x - 46);
-      l.path.setAttribute('d', 'M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + 'L' + bend.toFixed(1) + ' ' + y.toFixed(1) + 'L' + x.toFixed(1) + ' ' + y.toFixed(1));
+      var x = rowBox[i][0], y = rowBox[i][1] - (inRow ? 2 : 0), bend = inRow ? [x, Math.max(a[1] + 6, y - 28)] : [Math.max(a[0] + 14, x - 48), y];     // down to the button, or sideways to it
+      if (!inRow) x -= 2;
+      l.path.setAttribute('d', 'M' + [a, bend, [x, y]].map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L'));
       l.dot.setAttribute('cx', a[0].toFixed(1)); l.dot.setAttribute('cy', a[1].toFixed(1));
     });
     $('kLines').classList.toggle('show', !leaving && building.ready());
